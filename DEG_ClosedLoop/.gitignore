@@ -1,0 +1,14 @@
+# Runtime state (sample stores, trained models, logs, caches)
+runtime/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

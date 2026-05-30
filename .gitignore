@@ -1,0 +1,58 @@
+# ============================================================
+# Secrets — NEVER commit
+# ============================================================
+**/.env
+**/.env.*
+!**/.env.example
+
+# ============================================================
+# Python virtual environments (regenerate with requirements.txt)
+# ============================================================
+**/.venv/
+**/venv/
+**/env/
+
+# ============================================================
+# Python caches / build
+# ============================================================
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# ============================================================
+# Generated / regenerable artifacts
+# ============================================================
+# dataset caches & runtime state
+**/data/cache/*.npz
+**/data/cache/*.parquet
+**/runtime/*.parquet
+**/runtime/*.db
+
+# large regenerable dataset payloads (rebuild via build_deg_dataset.py)
+DEG_Prediction/outputs/deg_nn_dataset/deg_dataset_payload.json
+
+# experiment outputs (figures, large dumps) — keep small model artifacts though
+**/outputs/**/*.png
+**/runs/
+**/wandb/
+
+# model checkpoints (large; retrain in container)
+*.ckpt
+*.pt
+*.pth
+
+# ============================================================
+# OS / editor
+# ============================================================
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ============================================================
+# Logs / temp
+# ============================================================
+*.log
+baseline_run.txt

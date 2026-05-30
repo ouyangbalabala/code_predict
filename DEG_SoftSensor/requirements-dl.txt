@@ -1,0 +1,6 @@
+# Heavy / optional deep-learning stack.
+# Install only when running the sequence / self-supervised models:
+#   pip install -r requirements-dl.txt
+torch>=2.1
+# TabPFN: strong small-sample tabular baseline (optional, large download).
+tabpfn>=0.1.9

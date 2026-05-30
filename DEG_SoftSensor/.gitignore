@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Cached datasets / heavy artifacts
+data/cache/*.npz
+data/cache/*.parquet
+data/raw/*.xlsx
+
+# Experiment outputs
+outputs/
+runs/
+*.ckpt
+*.pt
+wandb/
+
+# Logs / misc
+*.log
+.ipynb_checkpoints/
+.DS_Store
+.pytest_cache/
