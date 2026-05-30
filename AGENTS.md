@@ -48,8 +48,9 @@ Self-Supervised Soft-sensor），详见 `DEG_SoftSensor/RESEARCH_PLAN.md`。
 
 - **本机 macOS 是 Python 3.9.6**，scipy/sklearn 的 BLAS 在新 macOS 上**死锁卡死**，
   sklearn/torch 系基线/模型跑不了；本机只用 numpy+xgboost 验证了框架。
-- **容器（AutoDL, RTX 5090, Blackwell sm_120）必须 CUDA≥12.8 + PyTorch≥2.7(cu128) + Python 3.12**，
-  这能彻底绕开本机 BLAS 问题，深度/SSL 模型应在容器训练。
+- **容器（AutoDL, RTX 4090D, Ada Lovelace sm_89）用 CUDA 12.1–12.4 + PyTorch≥2.1 + Python 3.12**，
+  这能彻底绕开本机 BLAS 问题，深度/SSL 模型应在容器训练。4090D 不是 Blackwell，无需 cu128；
+  `pip install torch` 默认 cu121 轮子即可。
 - 代码/venv/数据放数据盘 `/root/autodl-tmp`（系统盘仅 30G）。
 
 ### 容器初始化（建议）
