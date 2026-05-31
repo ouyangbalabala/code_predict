@@ -211,6 +211,145 @@ class XGBRegressorWrap:
         return self.booster_.predict(xgb.DMatrix(Xte, missing=np.nan))
 
 
+class _SkBase:
+    """Shared preprocessing for scikit-learn estimators.
+
+    Median-imputes and standardizes X (fit on train) so the downstream
+    estimator never sees NaNs and works on comparable scales. Subclasses
+    implement `_make()` returning the sklearn estimator and may override
+    `predict_std`.
+    """
+
+    def _make(self):  # pragma: no cover - overridden
+        raise NotImplementedError
+
+    def fit(self, X, y):
+        X = np.asarray(X, float)
+        self.med_ = np.nanmedian(X, axis=0)
+        self.med_[np.isnan(self.med_)] = 0.0
+        Xi = np.where(np.isnan(X), self.med_, X)
+        self.scaler_ = _Standardizer().fit(Xi)
+        Z = self.scaler_.transform(Xi)
+        self.est_ = self._make()
+        self.est_.fit(Z, np.asarray(y, float))
+        return self
+
+    def _Z(self, X):
+        X = np.asarray(X, float)
+        Xi = np.where(np.isnan(X), self.med_, X)
+        return self.scaler_.transform(Xi)
+
+    def predict(self, X):
+        return np.asarray(self.est_.predict(self._Z(X)), float)
+
+
+class RandomForestWrap(_SkBase):
+    """Random forest regressor; predict_std from inter-tree spread."""
+
+    def __init__(self, n_estimators: int = 400, max_depth=None, min_samples_leaf: int = 2):
+        self.kw = dict(n_estimators=n_estimators, max_depth=max_depth,
+                       min_samples_leaf=min_samples_leaf, n_jobs=-1, random_state=0)
+
+    def _make(self):
+        from sklearn.ensemble import RandomForestRegressor
+        return RandomForestRegressor(**self.kw)
+
+    def predict_std(self, X):
+        Z = self._Z(X)
+        preds = np.stack([t.predict(Z) for t in self.est_.estimators_], axis=0)
+        return np.std(preds, axis=0)
+
+
+class BayesianRidgeWrap(_SkBase):
+    """Bayesian ridge regression with native predictive std."""
+
+    def _make(self):
+        from sklearn.linear_model import BayesianRidge
+        return BayesianRidge()
+
+    def predict_std(self, X):
+        _, std = self.est_.predict(self._Z(X), return_std=True)
+        return np.asarray(std, float)
+
+
+class GPRWrap(_SkBase):
+    """Gaussian process regression (RBF + White kernel), native predictive std."""
+
+    def __init__(self, alpha: float = 1e-6):
+        self.alpha = alpha
+
+    def _make(self):
+        from sklearn.gaussian_process import GaussianProcessRegressor
+        from sklearn.gaussian_process.kernels import RBF, WhiteKernel, ConstantKernel
+        kernel = ConstantKernel(1.0, (1e-3, 1e3)) * RBF(
+            length_scale=np.sqrt(336), length_scale_bounds=(1e-1, 1e4)
+        ) + WhiteKernel(noise_level=1e-2, noise_level_bounds=(1e-6, 1e1))
+        return GaussianProcessRegressor(
+            kernel=kernel, alpha=self.alpha, normalize_y=True,
+            n_restarts_optimizer=2, random_state=0,
+        )
+
+    def predict_std(self, X):
+        _, std = self.est_.predict(self._Z(X), return_std=True)
+        return np.asarray(std, float)
+
+
+class SVRWrap(_SkBase):
+    """Support vector regression (RBF kernel) — common soft-sensor baseline."""
+
+    def __init__(self, C: float = 1.0, epsilon: float = 0.01, gamma: str = "scale"):
+        self.kw = dict(C=C, epsilon=epsilon, gamma=gamma, kernel="rbf")
+
+    def _make(self):
+        from sklearn.svm import SVR
+        return SVR(**self.kw)
+
+
+class TabPFNWrap:
+    """TabPFN regressor (prior-fitted transformer for small-sample tables).
+
+    Optional dependency; import is lazy so the suite still runs without it.
+    Provides predict_std via the model's predictive quantiles when available.
+    """
+
+    def __init__(self, device: str = "auto"):
+        self.device = device
+
+    def fit(self, X, y):
+        from tabpfn import TabPFNRegressor  # type: ignore
+        X = np.asarray(X, float)
+        self.med_ = np.nanmedian(X, axis=0)
+        self.med_[np.isnan(self.med_)] = 0.0
+        Xi = np.where(np.isnan(X), self.med_, X)
+        dev = self.device
+        if dev == "auto":
+            try:
+                import torch
+                dev = "cuda" if torch.cuda.is_available() else "cpu"
+            except Exception:
+                dev = "cpu"
+        self.model_ = TabPFNRegressor(device=dev)
+        self.model_.fit(Xi, np.asarray(y, float))
+        return self
+
+    def _Xi(self, X):
+        X = np.asarray(X, float)
+        return np.where(np.isnan(X), self.med_, X)
+
+    def predict(self, X):
+        return np.asarray(self.model_.predict(self._Xi(X)), float)
+
+    def predict_std(self, X):
+        try:
+            out = self.model_.predict(self._Xi(X), output_type="full")
+            q = out.get("quantiles") if isinstance(out, dict) else None
+            if q is not None and 0.84 in q and 0.16 in q:
+                return (np.asarray(q[0.84]) - np.asarray(q[0.16])) / 2.0
+        except Exception:
+            pass
+        return None
+
+
 class PerRegimeWrapper:
     """Train an independent base model per operating regime (hard routing).
 
@@ -256,3 +395,25 @@ def default_baselines() -> dict:
         "knn_7": lambda: KNNRegressor(k=7),
         "xgboost": lambda: XGBRegressorWrap(),
     }
+
+
+def sklearn_baselines(include_tabpfn: bool = False) -> dict:
+    """scikit-learn baselines (RF / GPR / BayesianRidge / SVR [+ TabPFN]).
+
+    These need scikit-learn (and TabPFN its own package); kept separate from
+    `default_baselines` which is pure-numpy and always runnable.
+    """
+    reg = {
+        "rf": lambda: RandomForestWrap(),
+        "bayes_ridge": lambda: BayesianRidgeWrap(),
+        "gpr": lambda: GPRWrap(),
+        "svr": lambda: SVRWrap(),
+    }
+    if include_tabpfn:
+        reg["tabpfn"] = lambda: TabPFNWrap()
+    return reg
+
+
+def all_baselines(include_tabpfn: bool = False) -> dict:
+    """Full classical baseline suite: numpy + scikit-learn (+ optional TabPFN)."""
+    return {**default_baselines(), **sklearn_baselines(include_tabpfn=include_tabpfn)}

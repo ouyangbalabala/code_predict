@@ -36,6 +36,10 @@ def main():
     ap.add_argument("--splits", type=int, default=5)
     ap.add_argument("--repeats", type=int, default=5)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--sklearn", action="store_true",
+                    help="Include scikit-learn baselines (RF/GPR/BayesianRidge/SVR).")
+    ap.add_argument("--tabpfn", action="store_true",
+                    help="Also include the TabPFN baseline (needs the tabpfn package).")
     args = ap.parse_args()
 
     ds = D.load_cached(args.stride)
@@ -46,7 +50,11 @@ def main():
           f"(RPD>1 means beating the mean)\n")
 
     kw = dict(n_splits=args.splits, n_repeats=args.repeats, seed=args.seed)
-    results = E.run_suite(ds, B.default_baselines(), **kw)
+    if args.sklearn or args.tabpfn:
+        suite = B.all_baselines(include_tabpfn=args.tabpfn)
+    else:
+        suite = B.default_baselines()
+    results = E.run_suite(ds, suite, **kw)
 
     # ablation D preview: per-regime hard-routed Ridge vs single Ridge
     results["ridge_per_regime"] = E.evaluate_model(

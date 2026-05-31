@@ -44,8 +44,11 @@ pip install -r requirements-dl.txt
 - [x] Data audit, project scaffold, research plan
 - [x] Data preparation (labeled wide+seq, unlabeled windows, regime labels, caching)
 - [x] Evaluation framework (metrics + CV splitters)
-- [ ] Classical baselines (PLS / Ridge / RF / XGBoost / GPR / TabPFN)
-- [ ] Supervised sequence models (LSTM / GRU / TCN / Transformer)
-- [ ] Self-supervised pretraining (masked reconstruction + regime-contrastive)
-- [ ] Condition-FiLM regression head + uncertainty
-- [ ] Ablation matrix + comparison tables/figures
+- [x] Classical baselines (PLS / Ridge / RF / XGBoost / GPR / SVR; TabPFN gated by HF token)
+- [x] Supervised sequence models (LSTM / GRU / TCN / Transformer)
+- [x] Self-supervised pretraining (masked reconstruction + regime-contrastive)
+- [x] Condition-FiLM regression head + uncertainty (heteroscedastic / MC-Dropout / ensemble)
+- [x] Ablations: C1xC2 matrix, label-efficiency curve, C3 calibration
+- [!] **Key result: C1/C2 give no RMSE/RPD gain — hard ceiling ~RMSE 0.0157 / RPD 1.17.**
+      See **[`FINDINGS.md`](FINDINGS.md)** for the full evidence and the recommended pivot
+      (rigorous benchmark + uncertainty + regime robustness).

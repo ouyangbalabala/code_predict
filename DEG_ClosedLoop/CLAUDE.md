@@ -7,6 +7,11 @@
 > 你的职责是按 SOP 编排它们、解读 JSON 结果、在异常时做判断并触发对应子任务。
 > **不要自己用 Python 重写这些算子**，一律调用 CLI。
 
+> **启动方式**：在 Claude Code 中敲 `/init-loop [ticks]` 即可开始迭代。
+> **工作流 SOP 的唯一真相源是 [`workflow.md`](./workflow.md)**，本文件只保留宪法/领域规则/红线。
+> 可复用能力已沉淀为 `.claude/skills/` 下的技能：
+> `deg-loop`（统筹）、`deg-phase-identify`（识别工况）、`deg-model-train`（按样本量选模训练）、`deg-deviation-handle`（偏差三分支处置）。
+
 ---
 
 ## 1. 三层架构
@@ -80,29 +85,10 @@
   - `n ≥ 80` → 完整小样本 XGBoost 网格
   - 特征数始终 **远小于样本数**（top-k by |Pearson|，k ≤ n/3），用 K 折 CV 评估。
 
-## 5. 闭环 SOP (主 session 每步怎么走)
+## 5. 闭环 SOP
 
-### 5.1 正常推进
-1. `tick` 推进一条。读取返回 JSON 的 `routed_phase / prediction / actual / drift / train_result`。
-2. 若 `drift.classification == "normal"` → 继续下一条，**无需派子 agent**。
-
-### 5.2 偏差处置 (派 deviation-handler)
-当 `tick` 返回的 `drift.classification` 为 `outlier / model_drift / novel`，
-派 **deviation-handler** 子 agent，传入该 tick 的 JSON，让它按下表决策并执行：
-
-| 分类 | 判定 | 动作 |
-|---|---|---|
-| `normal` | 残差在 ±0.10 内 | 仅记录 |
-| `outlier` | 单条残差大，但工况匹配且非连续 | 标记观察，不动模型 |
-| `model_drift` | 滚动误差 ≫ 历史 CV RMSE，或连续多条超限 | 触发**该工况**重训 (`train --phase`) |
-| `novel` | 残差大且工艺签名离群（不属任何已知工况） | 开新工况标签 → 收集样本 → 达阈值训练 |
-
-### 5.3 训练
-- 样本量跨过档位边界、或每 10 条、或 drift 要求时，`orchestrator` 会自动调 `trainer`。
-- 你也可手动 `train --phase P` 强制刷新。
-
-### 5.4 汇总
-- 阶段性用 `summary` 输出各工况样本量、模型族、CV 指标，向用户汇报。
+完整的「单 tick SOP / 偏差三分支 / 训练 / 汇总」步骤已移到 **[`workflow.md`](./workflow.md)**，
+`/init-loop` 会自动按它执行。本文件不再重复，避免两份 SOP 漂移。
 
 ## 6. 红线
 - 不要绕过 CLI 直接改 `runtime/` 下的文件。
